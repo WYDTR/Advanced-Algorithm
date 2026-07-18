@@ -1,2 +1,13 @@
 # Advanced-Algorithm
 Review for Optimal resizable arrays
+
+---
+
+## Update Log
+
+### 2026-07-18
+- **Paper**: Robert E. Tarjan, Uri Zwick — "Optimal resizable arrays"
+- **Notes**:
+  - Proof of a resizable array of size N using only N +O(√N) space with O(1) time per operation is best possible
+  - Amortized cost of grow: (1+α)/α; shrink: 1/α (for strategy that grows by factor 1+α, shrinks by 1/(1+α))
+  - HAT explanation
