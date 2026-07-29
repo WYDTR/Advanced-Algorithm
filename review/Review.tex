@@ -1,0 +1,368 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- 中文支持 ----------
+\usepackage[UTF8]{ctex}
+\usepackage{xeCJK}
+
+% ---------- 页面布局 ----------
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% ---------- 数学与算法 ----------
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+% ---------- 表格与图形 ----------
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+
+% ---------- 超链接与引用 ----------
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    citecolor=blue
+}
+
+% ---------- 定理环境 ----------
+\newtheorem{theorem}{定理}[section]
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{corollary}[theorem]{推论}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{定义}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{注记}
+
+% ---------- 标题信息 ----------
+\title{\bfseries Optimal resizable arrays论文综述\\[4pt]}
+\author{刘裕}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+% ============================================================
+\section{该论文解决了什么问题？}
+% ============================================================
+
+该论文研究的是可调整大小数组（resizable array / dynamic array）的空间最优实现问题。具体来说，一个可调整大小数组需要支持以下操作：
+
+\begin{itemize}
+    \item \texttt{Get(i)}——在 $O(1)$ 时间内按索引访问第 $i$ 个元素；
+    \item \texttt{Set(i, a)}——在 $O(1)$ 时间内修改第 $i$ 个元素；
+    \item \texttt{Grow(a)}——在数组末尾添加一个元素；
+    \item \texttt{Shrink()}——从数组末尾删除一个元素。
+\end{itemize}
+
+核心约束是空间效率：当数组当前有 $N$ 个元素时，我们希望存储数组本身所用的空间尽可能接近 $N$（即额外开销尽可能小），同时 \texttt{Grow}/\texttt{Shrink} 操作的摊销时间尽可能低。
+
+该论文区分了``存储空间''和``调整大小过程中的临时空间''，并提出了一种新的实现，在不同参数 $r \geq 2$ 下实现了最优的存储空间 vs 临时空间 vs 时间的三维权衡。具体结论如表~\ref{tab:tradeoff}所示。
+
+\begin{table}[htbp]
+\centering
+\caption{不同参数 $r$ 下的权衡}
+\label{tab:tradeoff}
+\begin{tabular}{@{}c|c|c|c@{}}
+\toprule
+\textbf{参数} & \textbf{存储空间} & \textbf{临时空间} & \textbf{\texttt{Grow}/\texttt{Shrink} 时间} \\
+\midrule
+$r = 2$        & $N + O(\sqrt{N})$ & $N + O(\sqrt{N})$  & $O(1)$ 摊销 \\
+$r = 3$        & $N + O(N^{1/3})$  & $N + O(N^{2/3})$   & $O(1)$ 摊销 \\
+$r = \log N$   & $N + O(\log N)$   & $N + O(N^{1-1/\log N})$ & $O(\log N)$ 摊销 \\
+任意 $r \geq 2$ & $N + O(N^{1/r})$ & $N + O(N^{1-1/r})$ & $O(r)$ 摊销 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+并且论文证明了这些权衡在相当一般的条件下都是紧的（最优的）。
+
+% ============================================================
+\section{该问题为什么重要？}
+% ============================================================
+
+首先，可调整大小数组是最基础的数据结构之一。Java 的 \texttt{ArrayList}、Python 的 \texttt{list}、C++ 的 \texttt{std::vector} 都使用经典的倍增（doubling）策略实现，该策略在最坏情况下会浪费 50\% 的存储空间（使用增长因子为 2 时）。在内存受限的场景（嵌入式系统、大规模数据处理、数据库系统）中，这一浪费是不可忽视的。
+其次，区分存储空间和临时空间具有实际意义。之前的结论认为 $N + \Omega(\sqrt{N})$ 的额外空间是不可避免的。Tarjan 和 Zwick 展示了：只要你允许在调整大小时短暂使用更多空间，常态存储空间可以做到 $N + O(N^{1/3})$、$N + O(N^{1/4})$，甚至 $N + O(\log N)$。这是一个概念上的突破。在很多应用中，一个程序可能维护着大量可调整大小数组，但任一时刻只有少数几个数组在执行 \texttt{Grow}/\texttt{Shrink}。此时，让每个数组的常态存储空间尽可能紧凑，而允许在偶尔调整大小时使用较多临时空间，是一种非常合理的折中。Tarjan 和 Zwick 针对这种（存储空间，临时空间）分开讨论的可变长数组建立了完整的理论边界。该论文不仅给出了构造性上界，还通过一个增长博弈（growth game）的精确分析，给出了匹配的下界，证明了在``标准''数据结构框架下，存储空间每减少一点，时间代价就必须增加一点，符合时间换空间、空间换时间的经典得失问题。
+
+% ============================================================
+\section{相关研究工作}
+% ============================================================
+
+\subsection{倍增策略 (Doubling / Geometric Expansion)}
+
+参考：Cormen et al., \textit{Introduction to Algorithms} (CLRS), Section 17.4。
+
+基本思想：当数组满时分配 $2$ 倍大小的新数组，当利用率低于 $1/4$ 时减半。存储空间 $O(N)$，摊销时间 $O(1)$，但最坏情况下 $\sim 50\%$ 空间浪费。选择更小的增长因子 $1+\alpha$ 可以减少空间浪费，但摊销成本变为 $O(1/\alpha)$。
+
+\subsection{Sitarski (1996)——HAT (Hashed Array Tree)}
+
+来源：Dr.\ Dobb's Journal, 1996。
+
+第一个将额外存储开销降至 $N + O(\sqrt{N})$ 的数据结构。使用大小为 $B \approx \sqrt{N}$ 的索引块和若干个大小为 $B$ 的数据块。索引块存储指向数据块的指针。当 $N = B^2$ 时执行全局重建（rebuild），将 $B$ 翻倍。所有操作摊销 $O(1)$。缺点：rebuild 操作需要全局复制，虽然摊销 $O(1)$ 但某些操作会有较大延迟。
+
+\subsection{Brodnik, Carlsson, Demaine, Munro, Sedgewick (1999)——WADS 1999}
+
+提出了一个更优雅的数据结构，同样使用 $N + O(\sqrt{N})$ 空间，但实现了 $O(1)$ 最坏情况时间（不需要摊销）。
+\begin{enumerate}
+    \item 数据块大小按 $1, 2, 3, \dots, k$ 递增排列；
+    \item 数据项从不移动（items are never moved）；
+    \item 无需全局重建。
+\end{enumerate}
+另一种变体使用大小为 $2$ 的幂次方的数据块，避免了开平方根运算。
+
+他们还给出了一个简洁的下界证明：任何可调整大小数组实现必须在某些时刻使用 $N + \Omega(\sqrt{N})$ 空间（只考虑 \texttt{Grow} 和 \texttt{Access} 操作）。
+
+% ============================================================
+\section{技术实现细节}
+% ============================================================
+
+\subsection{基础数据结构（Section 5：$r=3$ 案例）}
+
+以 $r=3$ 为例（$N + O(N^{1/3})$ 存储，$O(N^{2/3})$ 临时空间）：
+
+维护参数 $B$ 使得 $N^{1/3} \leq B < 4N^{1/3}$。
+
+\textbf{存储布局：}
+\begin{itemize}
+    \item 约 $N/B^2$ 个大小为 $B^2$ 的``大块''（总是满的）；
+    \item 最多 $2B$ 个大小为 $B$ 的``小块''（最多一个部分填充，最多一个为空）；
+    \item 两个索引块：一个指向大块，一个指向小块。
+\end{itemize}
+
+\textbf{\texttt{Grow} 流程：}
+\begin{enumerate}
+    \item 如果最后一个小块还有空位 $\rightarrow$ 直接放入，$O(1)$；
+    \item 如果最后一个小块满了但小块数 $< 2B$ $\rightarrow$ 分配一个新小块，将新元素放入首位，$O(1)$（假设分配 $O(1)$）；
+    \item 如果小块数 $= 2B$ 且全部满 $\rightarrow$ 取 $B$ 个小块，分配一个新的 $B^2$ 大块，将 $B \times B = B^2$ 个元素复制到新大块中，释放 $B$ 个小块。这一步需要 $O(B^2) = O(N^{2/3})$ 时间，$O(N^{2/3})$ 临时空间。但摊销到至少 $B^2$ 次 \texttt{Grow} 操作后为 $O(1)$；
+    \item 如果 $N = B^3$ $\rightarrow$ 全局重建，$B \leftarrow 2B$。
+\end{enumerate}
+
+\textbf{访问第 $i$ 个元素：}
+\begin{itemize}
+    \item 如果 $i < N_{\text{large}}$（大块中的总元素数）$\rightarrow$ 在大块中：
+    \[
+    \text{块号} = \left\lfloor i / B^2 \right\rfloor,\quad \text{块内偏移} = i \bmod B^2
+    \]
+    \item 否则 $\rightarrow$ 在小块中：
+    \[
+    \text{索引} = i - N_{\text{large}},\quad \text{块号} = \left\lfloor \text{索引} / B \right\rfloor,\quad \text{块内偏移} = \text{索引} \bmod B
+    \]
+\end{itemize}
+全程 $O(1)$，仅有整除和取模运算。
+
+\subsection{通用 $r$ 层实现}
+
+\textbf{状态表示：}对于 $i \in [r-1]$，$n_i$ 表示大小为 $B^i$ 的数据块的数量。$n_0$ 表示最后一个小块中的元素数。
+
+\subsubsection{Combine-Blocks（合并块）流程}
+
+\begin{algorithm}[htbp]
+\caption{Combine-Blocks }
+\label{alg:combine}
+\begin{algorithmic}[1]
+\State $k \leftarrow$ 最小的 $i$ 使得 $n_i < 2B$  \Comment{找到第一个不满的层级}
+\For{$i \leftarrow k-1$ \textbf{downto} $1$}
+    \State 分配新的大小为 $B^{i+1}$ 的块
+    \State 将 $B$ 个大小为 $B^i$ 的块的内容复制到新块中
+    \State 释放旧的 $B$ 个块
+    \State 将剩余 $B$ 个块的指针前移
+    \State $n_i \leftarrow B$；$n_{i+1} \leftarrow n_{i+1} + 1$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{Split-Blocks（拆分块）流程}
+
+\begin{algorithm}[htbp]
+\caption{Split-Blocks }
+\label{alg:split}
+\begin{algorithmic}[1]
+\State $k \leftarrow$ 最小的 $i$ 使得 $n_i > 0$  \Comment{找到第一个非空层级}
+\For{$i \leftarrow k-1$ \textbf{downto} $1$}
+    \State $n_{i+1} \leftarrow n_{i+1} - 1$
+    \State 分配 $B$ 个大小为 $B^i$ 的新块
+    \State 将大小为 $B^{i+1}$ 的块的内容拆分到这 $B$ 个新块中
+    \State 释放原 $B^{i+1}$ 块
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{摊销分析}
+
+定义代价为元素赋值的次数。记账法（accounting method）：
+
+\begin{itemize}
+    \item 每个在 Level $i$ 的元素携带 $r - i$ 个信用单位；
+    \item \textbf{Grow}（不含 Combine-Blocks）：代价为 $1$（放置新元素），新元素获得 $r-1$ 信用 $\rightarrow$ 摊销成本 $r$；
+    \item \textbf{Combine-Blocks}：将一个 $B^i$ 块升级为 $B^{i+1}$ 块涉及 $B \times B^i = B^{i+1}$ 次赋值，每个被移动的元素失去 $1$ 单位信用（从 $r-i$ 变为 $r-i-1$），恰好支付赋值代价 $\rightarrow$ 摊销成本 $0$；
+    \item \textbf{Shrink}：每次 Shrink 向每层存入 $3$ 单位信用 $\rightarrow$ 摊销成本 $3r$；
+    \item \textbf{Split-Blocks}：分裂 $B^k$ 块的代价为 $B^k$，但该层至少累积了 $3B^k$ 信用 $\rightarrow$ 摊销成本 $0$；
+    \item \textbf{Rebuild}：每次 Grow/Shrink 额外存入 $2r$ 信用给全局，Rebuild 代价 $N$，但两次 Rebuild 之间至少 $N/2$ 次 Grow $\rightarrow$ 摊销成本 $0$。
+\end{itemize}
+
+总摊销成本 $= O(r)$。
+
+\subsection{$O(1)$ 访问时间的技术细节}
+
+给定索引 $i$，需要在 $O(1)$ 时间内确定它在哪一层的哪个块中。
+
+设 $(n_0, n_1, \dots, n_{r-1})$ 是 $N$ 的冗余 base-$B$ 表示（每``位''范围 $0$ 到 $2(B-1)$），$(n_0', n_1', \dots, n_{r-1}')$ 是标准 base-$B$ 表示（每``位''范围 $0$ 到 $B-1$）。
+
+\begin{lemma}[核心引理，Lemma 6.5]
+\label{lem:core}
+$N_k \leq N_k' \leq N_k + B^k$，其中
+\[
+N_k = \sum_{j=k}^{r-1} n_j B^j,\qquad
+N_k' = \sum_{j=k}^{r-1} n_j' B^j.
+\]
+而且如果 $N_k' = N_k + B^k$，则存在 $\ell < k$ 使得 $n_\ell \geq B$ 且 $n_{\ell+1} = \cdots = n_{k-1} = B-1$。
+\end{lemma}
+
+\textbf{访问算法：}
+\begin{enumerate}
+    \item 计算 $N$ 的标准表示 $(n_0', \dots, n_{r-1}')$ 和 $i$ 的标准表示 $(i_0, \dots, i_{r-1})$；
+    \item 找到最大的 $k$ 使得 $i_k < n_k'$（即 $N$ 和 $i$ 在标准表示下从高位比较第一个不同的``位''）；
+    \item 此时 $N'_{k+1} \leq i < N'_k$；
+    \item 由 Lemma~\ref{lem:core}，$N_{k+1} \leq i$。如果 $i < N_k$ $\rightarrow$ $k$ 就是正确层级；
+    \item 否则 $N_k \leq i < N'_k = N_k + B^k$，由 Lemma~\ref{lem:core} 后半部分，落在 $\ell$ 到 $k-1$ 层之间（这些层的块数几乎确定），可以在 $O(1)$ 时间内定位。
+\end{enumerate}
+
+因为 $B$ 是 $2$ 的幂，所有除法和取模都化为移位和按位与，整个过程只用基本的位运算和整数比较。
+
+\subsection{空间优化变换}
+
+\begin{lemma}[Lemma 7.2]
+\label{lem:transform}
+标准 $(s(N), O(N))$ 实现 $\rightarrow$ $\bigl(s(N) + O(N/t(N)),\; s(N) + O(t(N))\bigr)$ 实现。
+\end{lemma}
+
+证明思想：在一个标准实现中，临时空间的峰值发生在分配一个大块 $\mathcal{B}$ 并复制内容时。如果 $b = |\mathcal{B}| > t(N)$，则不以一个大小为 $b$ 的大块分配，而是依次分配 $\lceil b/t(N) \rceil$ 个大小为 $t(N)$ 的小块来接收同样的内容。因为总存储不超过 $N + s(N)$，需要的指针数为 $\frac{N + s(N)}{t(N)}$，加上临时使用的一个 $t(N)$ 小块。由此得到新的存储上界 $N + s(N) + O(N/t(N))$，临时空间上界 $s(N) + O(t(N))$。
+
+\textbf{应用到 $r$ 层实现：}
+\begin{itemize}
+    \item 从 $r' = 2r$ 的实现出发（存储 $O\bigl(2r N^{1/(2r)}\bigr) = O\bigl(r N^{1/(2r)}\bigr)$）；
+    \item 应用变换，$t(N) = N^{1-1/r}$；
+    \item 存储额外空间 $= O\bigl(r N^{1/(2r)} + N/N^{1-1/r}\bigr) = O\bigl(r N^{1/(2r)} + N^{1/r}\bigr)$；
+    \item 当 $r \leq \frac{1}{2} \log N / \log \log N$ 时，$r N^{1/(2r)} \leq N^{1/r}$（因为 $2r \log r \leq \log N$）；
+    \item 因此最终存储额外空间为 $O(N^{1/r})$。
+\end{itemize}
+
+\subsection{增长博弈(Growth Game) 与增长操作摊销成本下界}
+
+\textbf{规则（$(N, k, \ell)$-growth game）：}
+\begin{itemize}
+    \item $N$ 个元素依次插入 $k$ 个子数组 $A_1, A_2, \dots, A_k$ 中；
+    \item $A_1$ 到 $A_{i-1}$ 可为空，$A_i$（第一个非空子数组）有 $\ell$ 个空位，其余全满；
+    \item 三种操作：
+    \begin{enumerate}
+        \item 如果第一个非空子数组有空位 $\rightarrow$ 直接放入，代价 $1$；
+        \item 如果没有空位但有空子数组 $\rightarrow$ 分配新子数组（大小 $\ell+1$），代价 $1$；
+        \item 如果全满 $\rightarrow$ 选择 $i$，将 $A_1,\dots,A_i$ 合并到新 $A_i$ 中（分配大小为 $(l + 1)+\sum a_j$ 的新子数组，放入新元素后仍保留$\ell$ 空位），代价 $1+\sum a_j$。
+    \end{enumerate}
+\end{itemize}
+
+\begin{theorem}[Theorem 8.6]
+\label{thm:growth}
+当 $\ell = 0$ 时，最优总代价 $C_{N,k}$ 有：
+\begin{itemize}
+    \item 如果 $C^k_{n+k-1} - 1 \leq N \leq C^k_{n+k} - 1$，则
+    \[
+    C_{N,k} = (N+1)n - C^{k+1}_{n+k} 
+    \]
+    \item 最优最终状态 $a_i$ 满足 $C_{n+i-2}^i \leq a_i \leq C_{n+i-1}^i$；
+    \item 当 $N = C_{n+k}^k - 1$ 时，唯一最优策略对应``二项式计数器''（binomial counter）。
+\end{itemize}
+\end{theorem}
+
+\textbf{下界推导（Theorem 9.1）：}
+\begin{itemize}
+    \item 任何标准实现中，\texttt{Grow} 操作序列对应 growth game 中的合法移动序列；
+    \item 设 $k = c N^{1/r}$，则 $A_{N,k}$ 至少约 $r/2$；
+    \item 因此任何使用 $N + O(N^{1/r})$ 额外空间的标准实现，\texttt{Grow} 的摊销成本必为 $\Omega(r)$。
+\end{itemize}
+
+
+
+% ============================================================
+\section{技术背后的直觉}
+% ============================================================
+
+\subsection{为什么分层？}
+
+类比：一个二进制计数器。每次 $+1$ 时，低位经常翻转（低代价），高位偶尔翻转（高代价），但摊销下来每个操作是 $O(1)$。论文将 $N$ 个元素分布在不同大小的块中——小块的合并操作频繁但代价低，大块的合并操作稀少但代价高——本质上是将``元素复制''的成本按照层次进行摊销。参数 $r$ 控制层级数：$r$ 越大（层数越多），大块的创建越稀少，存储空间的浪费越小，但摊销时间 $O(r)$ 也越大。
+
+\subsection{为什么区分存储空间和临时空间？}
+
+考虑传统的倍增策略，存储空间在大多数时候保持与 $N$ 贴近，需要倍增或减半调整的情况比较少发生。假如我们采用一种方法来改进，可以根据这种特性来让存储空间尽量贴近 $N$ 来节省空间，在数据结构增长/收缩时调用额外空间是比较自然的想法。
+
+\subsection{为什么下界是紧的？}
+
+Growth game 的解显示出一种结构：最优策略将所有子数组的大小排列成满足组合数界限的格局——具体来说，如果额外空间是 $k \approx N^{1/r}$，那么第 $i$ 个子数组的大小在 $n \approx r/2$ 时大约为 $C_{n+i-1}^{i}$。反过来，从这一结构中推导出每增加一个元素至少需要约 $r/2$ 次元素移动，即 $\Omega(r)$ 的摊销时间。
+
+% ============================================================
+\section{正确性证明}
+% ============================================================
+
+\begin{enumerate}
+    \item \textbf{空间上界（Theorem 6.1）：}通过直接计数——每层最多 $2B$ 个块，加上索引块的开销，总额外空间为 $O(r N^{1/r})$。在 \texttt{Grow}/\texttt{Shrink} 过程中，Combine-Blocks 创建新块时先分配后释放，临时空间峰值在创建大小为 $B^{r-1}$ 的块时达到 $O(N^{1-1/r})$。
+
+    \item \textbf{摊销时间上界（Lemma 6.3）：}使用标准的记账法（accounting method），定义了清晰的信用不变量，验证了每个操作的信用收支平衡。
+
+    \item \textbf{$O(1)$ 访问时间（Lemma 6.4 + Lemma 6.5）：}Lemma 6.5 严格证明了冗余和标准 base-$B$ 表示之间的关系，然后据此设计了位运算级别的 $O(1)$ 算法。
+
+    \item \textbf{Growth game 精确解（Theorem 8.6）：}对 $N$ 和 $k$ 进行双重归纳，配合组合恒等式（Lemma 8.5），给出了 $C_{N,k}$ 的精确闭式。证明被分解为多个独立的 Claim，每个 Claim 的推导均可独立检验。
+\end{enumerate}
+
+% ============================================================
+\section{优越性证明}
+% ============================================================
+
+证明下界最优分为两个层面：
+
+\subsection{空间下界（Theorem 4.2, Corollary 4.3）}
+
+\begin{itemize}
+    \item 任何时刻 $N$ 个元素分布在若干块中，每块需要一个指针；
+    \item 指针数量 $\leq s(N)$，因此至少有一块大小 $\geq N/s(N)$；
+    \item 分配该块时需要临时空间 $\geq N/s(N)$，即 $t(N) \geq N/s(N)$；
+    \item 所以 $s(N) \times t(N) \geq N$，代入 $s(N) = O(N^{1/r})$ 得 $t(N) = \Omega(N^{1-1/r})$。
+\end{itemize}
+
+\subsection{时间下界（Theorem 9.1）}
+
+\begin{itemize}
+    \item 标准实现的 \texttt{Grow} 操作对应 growth game 中的合法移动；
+    \item 通过 Corollary 8.13，$A_{N,k} \geq \frac{1}{2}(n-1)$，其中 $\binom{n+k}{k} \approx N$；
+    \item 代入 $k = r N^{1/r}$，解出 $n \approx r/2 \;\Rightarrow\;$ 摊销下界 $\Omega(r)$；
+    \item 建立与上界 $O(r)$ 的匹配。
+\end{itemize}
+
+% ============================================================
+\section{总结}
+% ============================================================
+
+\subsection{优点}
+
+\begin{itemize}
+    \item 解决的问题非常基础且重要，能对具体的数据结构进行有实际意义的改进；
+    \item 存储空间、临时空间和时间三者间做到了相对平衡，能在大多数时候保持良好的存储性能和访存性能；
+    \item 论文采用的方法相对简洁：非递归的分层描述、类似计数器的进位操作、无需背景重建的摊销实现。论文的主体构造在 $3$--$4$ 页内就能描述清楚。
+\end{itemize}
+
+\subsection{局限与开放问题}
+
+\begin{itemize}
+    \item 没有完善具体的实验评估。虽然这是理论论文，但常数因子的实际表现对实践者很有价值；
+    \item 对 $r = r(N)$ 随 $N$ 增长的情况，空间优化变换（Section 7）仅在 $r \leq \frac{1}{2} \log N / \log \log N$ 时有效；
+    \item \texttt{malloc}/\texttt{free} 操作能在 $O(1)$ 时间内完成的假设在某些系统上不成立。
+\end{itemize}
+
+这篇论文解决了数据结构领域一个经典的基本问题，结果完备，证明严谨且优雅。
+
+
+\end{document}
