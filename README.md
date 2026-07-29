@@ -14,11 +14,11 @@ Review for Optimal resizable arrays
 
 ### 2026-07-29
 - **Notes**:
-- Universal relization (O(rN^{1/r}), O(N^{1-1/r})) for r >= 2 
+  - Universal relization (O(rN^{1/r}), O(N^{1-1/r})) for r >= 2 
 - **Review**:
-- Update Review version one without correctness proof and superiority proof
+  - Update Review version one without correctness proof and superiority proof
 
 ### 2026-07-30
 - **Review**:
-- Update Review version two
-- Add original tex file
+  - Update Review version two
+  - Add original tex file
